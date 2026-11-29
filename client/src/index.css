@@ -1,0 +1,57 @@
+@import "tailwindcss";
+
+@theme {
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --font-sans: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --color-carbon: #0a0a0c;
+  --color-panel: #0f0f12;
+  --color-raised: #141418;
+  --color-line: #1f1f23;
+  --color-line-hi: #2c2c33;
+  --color-ink: #e8e8ec;
+  --color-mute: #8b8b95;
+  --color-dim: #5a5a63;
+  --color-ops-amber: #f59e0b;
+  --color-ops-green: #10b981;
+  --color-ops-red: #ef4444;
+}
+
+html { scroll-behavior: smooth; background: #0a0a0c; }
+body {
+  margin: 0;
+  background: #0a0a0c;
+  color: #e8e8ec;
+  font-family: var(--font-mono);
+  -webkit-font-smoothing: antialiased;
+  font-feature-settings: "calt" 0;
+}
+::selection { background: #f59e0b; color: #0a0a0c; }
+* { scrollbar-width: thin; scrollbar-color: #2c2c33 transparent; }
+*::-webkit-scrollbar { width: 8px; height: 8px; }
+*::-webkit-scrollbar-thumb { background: #2c2c33; }
+
+.grid-bg {
+  background-image:
+    linear-gradient(to right, #1f1f2340 1px, transparent 1px),
+    linear-gradient(to bottom, #1f1f2340 1px, transparent 1px);
+  background-size: 48px 48px;
+}
+
+@keyframes flow { to { stroke-dashoffset: -40; } }
+.flow { stroke-dasharray: 6 8; animation: flow 1.1s linear infinite; }
+.flow-fast { stroke-dasharray: 4 6; animation: flow 0.5s linear infinite; }
+@keyframes pulse-ring { 0% { opacity: .9; transform: scale(.9); } 100% { opacity: 0; transform: scale(1.5); } }
+.pulse-ring { transform-box: fill-box; transform-origin: center; animation: pulse-ring 1.1s ease-out infinite; }
+@keyframes blink { 50% { opacity: .25; } }
+.blink { animation: blink 1s steps(2, jump-none) infinite; }
+@keyframes crit-glow { 0%,100% { box-shadow: 0 0 0 0 #ef444466; } 50% { box-shadow: 0 0 0 6px #ef444400; } }
+.crit-glow { animation: crit-glow 1.1s ease-out infinite; }
+@keyframes scan { from { transform: translateY(-100%); } to { transform: translateY(100%); } }
+
+.log-line { animation: logIn .25s ease-out; }
+@keyframes logIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .flow, .flow-fast, .pulse-ring, .blink, .crit-glow { animation: none; }
+  html { scroll-behavior: auto; }
+}

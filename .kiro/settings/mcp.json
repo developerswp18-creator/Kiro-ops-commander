@@ -1,0 +1,13 @@
+{
+  "mcpServers": {
+    "kiro-ops-sre": {
+      "command": "node",
+      "args": ["mcp-server/src/index.js"],
+      "env": {
+        "GEMINI_API_KEY": "${GEMINI_API_KEY}"
+      },
+      "disabled": false,
+      "autoApprove": ["get_live_cloudwatch_logs", "analyze_stack_trace"]
+    }
+  }
+}

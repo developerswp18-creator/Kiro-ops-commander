@@ -1,0 +1,16 @@
+{
+  "name": "kiro-ops-mcp-server",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "main": "src/index.js",
+  "bin": { "kiro-ops-mcp": "src/index.js" },
+  "scripts": {
+    "start": "node src/index.js",
+    "smoke": "node src/smoke-test.js"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.12.0",
+    "zod": "^3.25.0"
+  }
+}
