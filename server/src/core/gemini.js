@@ -51,7 +51,7 @@ function genericFallback(stackTrace, note) {
     rootCause: `Unclassified failure: "${firstLine}". Applying a defensive guard with bounded retries.`,
     filePath: 'src/handlers/guard.js',
     language: 'javascript',
-    buggyCode: '// failing handler (not available in trace)',
+    buggyCode: `// Captured input (no source file available)\n${String(stackTrace).split('\n').slice(0, 30).join('\n').slice(0, 2500)}`,
     fixedCode: `// src/handlers/guard.js
 export async function withGuard(fn, { retries = 2, timeoutMs = 3000 } = {}) {
   for (let attempt = 0; ; attempt++) {

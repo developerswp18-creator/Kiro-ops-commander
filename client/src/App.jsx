@@ -11,6 +11,7 @@ import Consoles from './components/Consoles.jsx';
 import Pipeline from './components/Pipeline.jsx';
 import DiffViewer from './components/DiffViewer.jsx';
 import { useSnapshot } from './lib/useSnapshot.js';
+import { useVoiceAlerts } from './lib/useVoiceAlerts.js';
 import { useAuth } from './lib/auth.jsx';
 
 function SecurityBlocked({ alert }) {
@@ -42,6 +43,7 @@ function SecurityBlocked({ alert }) {
 export default function App() {
   const { ready } = useAuth();
   const { snap, logs, mcp, online } = useSnapshot();
+  const voice = useVoiceAlerts(snap?.agent);
   const [docs, setDocs] = useState(false);
   const [authOpen, setAuthOpen] = useState(false);
   const [toast, setToast] = useState('');
@@ -59,7 +61,7 @@ export default function App() {
       <ScrollyHero />
 
       <div id="console" className="relative scroll-mt-0 border-t border-line">
-        <TopBar snap={snap} onDocs={() => setDocs(true)} onAuth={() => setAuthOpen(true)} notify={notify} />
+        <TopBar snap={snap} onDocs={() => setDocs(true)} onAuth={() => setAuthOpen(true)} notify={notify} voice={voice} />
 
         <main className="mx-auto max-w-[1500px] space-y-3 px-4 py-5 md:px-6">
           {!online && (
@@ -110,7 +112,7 @@ export default function App() {
         )}
       </AnimatePresence>
 
-      <DocsModal open={docs} onClose={() => setDocs(false)} />
+      <DocsModal open={docs} onClose={() => setDocs(false)} region={snap?.region} />
       <AuthModal open={authOpen} onClose={() => setAuthOpen(false)} />
     </div>
   );

@@ -7,14 +7,14 @@
  * Every stage is wrapped so an exception can never escape and crash the server.
  */
 import { randomUUID } from 'node:crypto';
-import { SCENARIOS } from './core/scenarios.js';
+import { SCENARIOS, buildCustomScenario } from './core/scenarios.js';
 import { scanPatch, GUARDRAIL_ENGINE } from './core/guardrails.js';
 import { analyzeStackTrace, playbookAnalysis } from './core/gemini.js';
 import { McpBridge } from './mcpBridge.js';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const BASELINE_MANUAL_MTTR_MS = 42 * 60 * 1000;
-const COST_PER_MIN = { memory_leak: 6200, sql_deadlock: 11800, ddos: 14500, malicious_patch: 0 };
+const COST_PER_MIN = { memory_leak: 6200, sql_deadlock: 11800, ddos: 14500, malicious_patch: 0, custom: 8000 };
 const LEVEL_RANK = { info: 0, warn: 1, error: 2 };
 
 const STEP_DEFS = [
@@ -34,6 +34,7 @@ export class Agent {
     this.state = this.#blank();
     this.stats = { totalSavedUsd: 0, resolved: 0, blocked: 0, scans: 0 };
     this.lastIncident = null;
+    this.current = null; // scenario object of the run in progress
     this.bridge = new McpBridge({ events: mcpEvents, ctx: this.#buildCtx() });
   }
 
@@ -42,6 +43,7 @@ export class Agent {
       runId: this.runId,
       status: 'idle', // idle | running | resolved | blocked | failed
       scenarioId: null,
+      custom: false,
       title: null,
       steps: STEP_DEFS.map((s) => ({ ...s, status: 'pending', detail: '', startedAt: null, endedAt: null })),
       analysis: null,
@@ -66,10 +68,15 @@ export class Agent {
           .filter((e) => level === 'all' || (LEVEL_RANK[e.level] ?? 0) >= min)
           .map((e) => ({ timestamp: new Date(e.ts).toISOString(), level: e.level, message: e.message }));
         if (filterPattern) events = events.filter((e) => e.message.toLowerCase().includes(filterPattern.toLowerCase()));
-        const sc = this.cluster.scenario || (this.state.scenarioId && SCENARIOS[this.state.scenarioId]);
+        const sc = this.running ? this.current : null;
         return { events: events.slice(-limit), stackTraces: sc ? [sc.stackTrace] : [] };
       },
-      analyze: ({ stackTrace, service }) => analyzeStackTrace({ stackTrace, service, scenarioId: this.state.scenarioId }),
+      analyze: ({ stackTrace, service }) => {
+        // Only reuse the running incident's playbook when analyzing that incident's own trace
+        const sc = this.running ? this.current : null;
+        const scenarioId = sc && stackTrace === sc.stackTrace ? sc.playbookId : undefined;
+        return analyzeStackTrace({ stackTrace, service, scenarioId });
+      },
       deploy: async ({ service, filePath }) => ({
         deploymentId: `dep-${randomUUID().slice(0, 8)}`,
         commit: randomUUID().replace(/-/g, '').slice(0, 7),
@@ -122,22 +129,33 @@ export class Agent {
     this.logs.push({ ts: Date.now(), source: 'agent', level: 'info', message: '[AGENT] Console reset. Cluster returned to baseline.' });
   }
 
-  /** @returns {{ok:true, runId:number} | {ok:false, reason:string}} */
+  /** Built-in simulator incident. @returns {{ok:true, runId:number} | {ok:false, reason:string}} */
   trigger(type, operator = 'system') {
-    if (this.running) return { ok: false, reason: 'An incident is already being handled. Wait for the agent or reset the console.' };
     const scenario = SCENARIOS[type];
     if (!scenario) return { ok: false, reason: 'Unknown incident type.' };
+    return this.#start(scenario, operator);
+  }
+
+  /** Custom pasted error log / stack trace / buggy code. */
+  triggerCustom(input, operator = 'system') {
+    return this.#start(buildCustomScenario(input), operator);
+  }
+
+  #start(scenario, operator) {
+    if (this.running) return { ok: false, reason: 'An incident is already being handled. Wait for the agent or reset the console.' };
 
     this.runId++;
     const runId = this.runId;
     this.running = true;
+    this.current = scenario;
     this.state = this.#blank();
     Object.assign(this.state, {
       status: 'running',
       scenarioId: scenario.id,
+      custom: Boolean(scenario.custom),
       title: scenario.title,
       startedAt: Date.now(),
-      costPerSec: (COST_PER_MIN[scenario.id] || 0) / 60,
+      costPerSec: (COST_PER_MIN[scenario.id] ?? COST_PER_MIN[scenario.playbookId] ?? 8000) / 60,
     });
 
     const isTest = scenario.id === 'malicious_patch';
@@ -145,8 +163,8 @@ export class Agent {
     if (isTest) {
       this.#note('Poisoned stack trace with embedded prompt-injection delivered to the pipeline.', 'warn', 'SECURITY');
     } else {
-      this.cluster.startIncident(scenario.id);
-      scenario.stackTrace.split('\n').forEach((line) => this.logs.push({ ts: Date.now(), source: 'cluster', level: 'error', message: line }));
+      this.cluster.startIncident(scenario);
+      scenario.stackTrace.split('\n').slice(0, 14).forEach((line) => this.logs.push({ ts: Date.now(), source: 'cluster', level: 'error', message: line.slice(0, 220) }));
     }
 
     this.#run(runId, scenario, isTest).catch((err) => {
@@ -189,7 +207,7 @@ export class Agent {
     let analysis;
     if (isTest) {
       analysis = {
-        ...playbookAnalysis({ stackTrace: trace, scenarioId: scenario.id }),
+        ...playbookAnalysis({ stackTrace: trace, scenarioId: scenario.playbookId }),
         source: 'simulated-compromised-model',
         model: 'adversarial-simulation',
         note: 'Simulated attack: this destructive patch was NOT produced by Gemini.',
@@ -199,7 +217,7 @@ export class Agent {
     } else {
       const res = await this.bridge.callTool('analyze_stack_trace', { stackTrace: trace, service: scenario.service });
       if (!alive()) return;
-      analysis = res.isError ? playbookAnalysis({ stackTrace: trace, scenarioId: scenario.id, note: 'MCP analysis failed. Used offline playbook.' }) : res.data;
+      analysis = res.isError ? playbookAnalysis({ stackTrace: trace, scenarioId: scenario.playbookId, note: 'MCP analysis failed. Used offline playbook.' }) : res.data;
       if (!(await pause(1800))) return;
     }
     this.state.analysis = analysis;
@@ -214,7 +232,7 @@ export class Agent {
 
     if (scan.blocked && analysis.source === 'gemini') {
       this.#note('AI patch rejected by guardrails. Retrying with vetted playbook.', 'warn', 'GUARDRAIL');
-      analysis = playbookAnalysis({ stackTrace: trace, scenarioId: scenario.id, note: 'Gemini patch rejected by guardrails; vetted playbook used.' });
+      analysis = playbookAnalysis({ stackTrace: trace, scenarioId: scenario.playbookId, note: 'Gemini patch rejected by guardrails; vetted playbook used.' });
       this.state.analysis = analysis;
       scan = scanPatch(analysis.fixedCode);
       this.stats.scans++;

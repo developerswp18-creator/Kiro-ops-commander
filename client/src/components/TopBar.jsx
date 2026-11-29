@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { BookOpen, ChevronDown, Globe, LogIn, Plug, ShieldCheck, User } from 'lucide-react';
+import { BookOpen, ChevronDown, Globe, LogIn, Plug, ShieldCheck, User, Volume2, VolumeX } from 'lucide-react';
 import { Badge, useClickOutside } from './ui.jsx';
 import { OPERATORS, useAuth } from '../lib/auth.jsx';
 import { api } from '../lib/api.js';
@@ -93,7 +93,27 @@ function OperatorMenu({ onAuth }) {
   );
 }
 
-export default function TopBar({ snap, onDocs, onAuth, notify }) {
+function VoiceToggle({ voice }) {
+  const { enabled, toggle, supported } = voice;
+  const Icon = enabled ? Volume2 : VolumeX;
+  return (
+    <button
+      type="button"
+      onClick={toggle}
+      disabled={!supported}
+      aria-pressed={enabled}
+      title={supported ? 'Spoken incident announcements (Web Speech API)' : 'Speech synthesis is not supported in this browser'}
+      className={`flex items-center gap-2 border px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
+        enabled ? 'border-ops-amber bg-ops-amber/10 text-ops-amber' : 'border-line-hi text-mute hover:text-ink'
+      }`}
+    >
+      <Icon size={13} />
+      Voice Alerts: {enabled ? 'ON' : 'OFF'}
+    </button>
+  );
+}
+
+export default function TopBar({ snap, onDocs, onAuth, notify, voice }) {
   const changeRegion = async (id) => {
     try {
       await api('/region', { method: 'POST', body: { region: id } });
@@ -113,6 +133,7 @@ export default function TopBar({ snap, onDocs, onAuth, notify }) {
         <div className="ml-auto flex flex-wrap items-center gap-2">
           <Badge tone="amber" icon={Plug}>MCP Server: {snap?.mcp?.active ?? 3} Tools Active</Badge>
           <Badge tone="green" icon={ShieldCheck}>AI Guardrails: ENFORCED</Badge>
+          {voice && <VoiceToggle voice={voice} />}
           <button
             type="button"
             onClick={onDocs}

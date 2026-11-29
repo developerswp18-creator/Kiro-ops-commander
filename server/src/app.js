@@ -8,7 +8,7 @@ import { Ring } from './ring.js';
 import { Cluster, REGION_PROFILES } from './cluster.js';
 import { Agent } from './agent.js';
 import { GEMINI_MODEL } from './core/gemini.js';
-import { INCIDENT_TYPES } from './core/scenarios.js';
+import { INCIDENT_TYPES, CUSTOM_INPUT_MIN, CUSTOM_INPUT_MAX } from './core/scenarios.js';
 import { GUARDRAIL_RULES } from './core/guardrails.js';
 import { buildPostMortem } from './postmortem.js';
 import { OPERATORS, issueToken, requireAuth, validateCredentials, userFromEmail } from './auth.js';
@@ -139,6 +139,50 @@ export function createApp(rt = createRuntime()) {
     const r = agent.trigger(type, req.user.name);
     if (!r.ok) return res.status(409).json({ error: 'busy', message: r.reason });
     res.status(202).json({ accepted: true, runId: r.runId, type });
+  });
+
+  // Custom stack trace / error log / buggy code -> Gemini + MCP pipeline
+  app.post('/api/incident', actionLimiter, (req, res) => {
+    const input = typeof req.body?.input === 'string' ? req.body.input.trim() : '';
+    // eslint-disable-next-line no-control-regex
+    const clean = input.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '');
+    if (clean.length < CUSTOM_INPUT_MIN || clean.length > CUSTOM_INPUT_MAX) {
+      return res.status(400).json({
+        error: 'invalid_input',
+        message: `Paste between ${CUSTOM_INPUT_MIN} and ${CUSTOM_INPUT_MAX} characters of error log, stack trace or code.`,
+      });
+    }
+    const r = agent.triggerCustom(clean, req.user.name);
+    if (!r.ok) return res.status(409).json({ error: 'busy', message: r.reason });
+    res.status(202).json({ accepted: true, runId: r.runId, type: 'custom' });
+  });
+
+  // Live tool tester for the "Hackathon Engineering Metrics" tab (also appears in the MCP inspector)
+  app.post('/api/mcp/call', actionLimiter, asyncHandler(async (req, res) => {
+    const name = req.body?.name;
+    const args = req.body?.args ?? {};
+    const known = agent.bridge.tools().map((t) => t.name);
+    if (typeof name !== 'string' || !known.includes(name)) {
+      return res.status(400).json({ error: 'invalid_input', message: `name must be one of: ${known.join(', ')}` });
+    }
+    if (typeof args !== 'object' || Array.isArray(args) || args === null) {
+      return res.status(400).json({ error: 'invalid_input', message: 'args must be an object.' });
+    }
+    const started = Date.now();
+    const result = await agent.bridge.callTool(name, args);
+    res.json({ tool: name, isError: result.isError, durationMs: Date.now() - started, data: result.data });
+  }));
+
+  app.get('/api/hackathon', (_req, res) => {
+    const credits = Number(process.env.KIRO_CREDITS_USED);
+    res.json({
+      kiroCreditsUsed: Number.isFinite(credits) && credits > 0 ? credits : 10.49,
+      guardrailRules: GUARDRAIL_RULES.length,
+      mcpTools: agent.bridge.tools().length,
+      stats: agent.stats,
+      mcpMessages: mcpEvents.lastId,
+      geminiConfigured: geminiConfigured(),
+    });
   });
 
   app.post('/api/reset', actionLimiter, (_req, res) => {
