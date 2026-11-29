@@ -1,0 +1,25 @@
+{
+  "name": "kiro-ops",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Kiro-Ops: Autonomous Self-Healing SRE Agent with Custom MCP Server & AI Guardrails",
+  "type": "module",
+  "workspaces": [
+    "server",
+    "mcp-server",
+    "client"
+  ],
+  "scripts": {
+    "dev": "concurrently -k -n api,web -c yellow,green \"npm run dev -w server\" \"npm run dev -w client\"",
+    "build": "npm run build -w client",
+    "start": "npm run start -w server",
+    "mcp": "npm run start -w mcp-server",
+    "test:mcp": "npm run smoke -w mcp-server"
+  },
+  "engines": {
+    "node": ">=20.12"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.0"
+  }
+}
