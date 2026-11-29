@@ -226,6 +226,9 @@ export function runCleanup(userInput) {
   },
 };
 
+// Every built-in scenario is its own vetted playbook
+for (const sc of Object.values(SCENARIOS)) sc.playbookId = sc.id;
+
 export const INCIDENT_TYPES = ['memory_leak', 'sql_deadlock', 'ddos', 'malicious_patch'];
 
 /** Best-effort detection of the scenario that matches a raw stack trace. */
@@ -246,3 +249,35 @@ export const NORMAL_ENDPOINTS = [
   ['GET', '/v1/users/me', 'auth-service'],
   ['GET', '/healthz', 'api-gateway'],
 ];
+
+export const CUSTOM_INPUT_MIN = 10;
+export const CUSTOM_INPUT_MAX = 8000;
+
+/**
+ * Builds an ad-hoc scenario from arbitrary pasted text (stack trace, error log or buggy code).
+ * If the text resembles a known failure class, that class's vetted playbook backs the offline fallback.
+ */
+export function buildCustomScenario(input) {
+  const text = String(input).slice(0, CUSTOM_INPUT_MAX);
+  const match = detectScenario(text);
+  const lines = text.split('\n').map((l) => l.trim()).filter(Boolean);
+  const first = (lines[0] || 'Custom error').slice(0, 70);
+  return {
+    id: 'custom',
+    custom: true,
+    playbookId: match?.id,
+    title: `Custom Error: ${first}`,
+    service: match?.service ?? 'custom-service',
+    logGroup: match?.logGroup ?? '/aws/ecs/custom-service',
+    severity: match?.severity ?? 'SEV-2',
+    filePath: match?.filePath ?? 'src/handlers/guard.js',
+    language: 'javascript',
+    effects: match?.effects ?? { cpu: 24, mem: 2.2, lat: 520, err: 9 },
+    stackTrace: text,
+    errorLogs: lines.slice(0, 4).map((l) => `ERROR ${l.slice(0, 160)}`),
+    rootCause: 'Pending analysis.',
+    explanation: 'Pending analysis.',
+    buggyCode: text,
+    fixedCode: '',
+  };
+}

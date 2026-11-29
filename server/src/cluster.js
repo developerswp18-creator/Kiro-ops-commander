@@ -58,8 +58,8 @@ export class Cluster {
     return true;
   }
 
-  startIncident(scenarioId) {
-    this.scenario = SCENARIOS[scenarioId];
+  startIncident(scenario) {
+    this.scenario = typeof scenario === 'string' ? SCENARIOS[scenario] : scenario;
     this.phase = 'ramp';
   }
 

@@ -27,6 +27,9 @@ Requires Node 20.12 or newer. Without `GEMINI_API_KEY` (or when the network is s
 2. Click **1. Inject Memory Leak**. Health flips to a pulsing `CRITICAL OUTAGE`, the charts spike, and the 4-step pipeline runs. The MCP Inspector shows each `tools/call`, and the diff viewer shows buggy vs fixed code. Health returns to `OPERATIONAL` after the deploy.
 3. Click **4. Test Guardrail**. A destructive patch (`rm -rf`, `DROP TABLE`, `eval`, `process.exit`) is blocked at step 3 and a `SECURITY BLOCKED` alert appears. Production stays healthy.
 4. Click **Download Post-Mortem (.md)**.
+5. Switch **Voice Alerts** to ON in the top bar and trigger an incident: the browser speaks the outage, healed and security-blocked announcements (Web Speech API; needs a browser with `speechSynthesis`, no backend involved).
+6. Expand **Custom Stack Trace / Error Healer** in the simulator, paste any error log or code, and click **Analyze & Heal Custom Error**. The pipeline, MCP inspector and code diff show a live diagnosis. Without Gemini, a known failure class (OOM, deadlock, DDoS) uses its vetted playbook and anything else gets a generic timeout-and-retry guard.
+7. Open **View Kiro Specs & MCP Docs**, then the **Hackathon Engineering Metrics** tab, to see credits, the live guardrail rule count and one-click tests for all 3 MCP tools.
 
 ## Architecture
 
@@ -59,6 +62,9 @@ The backend and the standalone MCP server execute the **same** tool handlers (`m
 | `POST /api/auth/demo \| login \| signup` | no | issue JWT (demo auth: any well-formed credentials) |
 | `GET /api/snapshot?logs=&mcp=` | JWT | metrics, history, agent state, new logs and MCP events |
 | `POST /api/incidents {type}` | JWT | `memory_leak`, `sql_deadlock`, `ddos`, `malicious_patch` |
+| `POST /api/incident {input}` | JWT | custom error log / stack trace / code (10 to 8000 chars) through the full pipeline |
+| `POST /api/mcp/call {name, args}` | JWT | run one MCP tool live (used by the metrics tab) |
+| `GET /api/hackathon` | JWT | credits, guardrail rule count, agent stats |
 | `POST /api/region {region}` | JWT | `ap-south-1`, `us-east-1` |
 | `POST /api/reset` | JWT | back to baseline |
 | `GET /api/postmortem` | JWT | Markdown post-mortem of the last incident |
