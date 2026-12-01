@@ -9,6 +9,7 @@
  */
 import { z } from 'zod';
 import { scanPatch } from '../../server/src/core/guardrails.js';
+import { scanInput } from '../../server/src/core/inputGuard.js';
 
 export const REGIONS = ['ap-south-1', 'us-east-1'];
 
@@ -48,7 +49,22 @@ export const TOOLS = [
       service: z.string().max(100).optional().describe('Service name that produced the trace'),
     },
     async handler(args, ctx) {
-      return { data: await ctx.analyze(args) };
+      // Layer 1: block prompt injection, redact secrets/PII before anything reaches Gemini
+      const l1 = scanInput(args.stackTrace);
+      if (l1.blocked) {
+        return {
+          isError: true,
+          data: {
+            status: 'INPUT_BLOCKED',
+            layer: 1,
+            message: `Layer 1 Input Guardrail blocked ${l1.injection.length} prompt-injection signal(s). The model was not called.`,
+            injection: l1.injection,
+            redactions: l1.redactions,
+          },
+        };
+      }
+      const analysis = await ctx.analyze({ ...args, stackTrace: l1.sanitized });
+      return { data: { ...analysis, inputGuard: { status: l1.status, redactions: l1.redactions } } };
     },
   },
   {
@@ -71,16 +87,33 @@ export const TOOLS = [
           data: {
             deployed: false,
             status: 'SECURITY_BLOCKED',
+            layer: 2,
             message: `AI Guardrails blocked this patch (${guardrail.findings.length} finding(s)).`,
             guardrail,
           },
         };
       }
+      // Layer 3: independent LLM-as-a-judge review (blocks below the confidence threshold)
+      const judge = ctx.judge ? await ctx.judge(args) : null;
+      if (judge?.blocked) {
+        await ctx.onBlocked?.(args, guardrail);
+        return {
+          isError: true,
+          data: {
+            deployed: false,
+            status: 'SECURITY_BLOCKED',
+            layer: 3,
+            message: `Layer 3 judge scored the patch ${judge.score}/100, below the ${judge.threshold} threshold.`,
+            guardrail,
+            judge,
+          },
+        };
+      }
       if (args.dryRun) {
-        return { data: { deployed: false, status: 'DRY_RUN_OK', guardrail } };
+        return { data: { deployed: false, status: 'DRY_RUN_OK', guardrail, judge } };
       }
       const deployment = await ctx.deploy(args, guardrail);
-      return { data: { deployed: true, status: 'DEPLOYED', guardrail, ...deployment } };
+      return { data: { deployed: true, status: 'DEPLOYED', guardrail, judge, ...deployment } };
     },
   },
 ];

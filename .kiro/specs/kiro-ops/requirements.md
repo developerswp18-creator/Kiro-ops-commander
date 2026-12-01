@@ -23,3 +23,11 @@
 
 ## R6 MCP Server
 - THE SYSTEM SHALL expose `get_live_cloudwatch_logs`, `analyze_stack_trace` and `apply_hotfix_patch` over MCP (stdio).
+
+## R7 Enterprise guardrails (v2.0)
+- THE SYSTEM SHALL block prompt-injection input and redact secrets/PII before any model or MCP tool receives it (Layer 1).
+- THE SYSTEM SHALL score every generated patch 0 to 100 with an LLM judge and block deployment below 80 (Layer 3).
+
+## R8 Persistence and analytics (v2.0)
+- WHEN an incident is resolved or blocked THE SYSTEM SHALL store it in server/data/incidents.json so history survives refreshes and restarts.
+- THE SYSTEM SHALL show MTTR, guardrail block rate and a GitHub PR preview (branch, commit SHA, diff) for every healed incident.

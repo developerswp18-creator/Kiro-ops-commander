@@ -5,3 +5,6 @@
 - [x] REST backend: helmet, cors, rate limit, JWT, validation, global error handling
 - [x] Agent pipeline + cost / MTTR accounting + post-mortem export
 - [x] Frontend: scrollytelling hero, command bar, telemetry, simulator, consoles, pipeline, diff viewer
+- [x] v2.0: Layer 1 input guardrail, Layer 3 LLM judge, guardrail telemetry card
+- [x] v2.0: 4-stage pipeline with measured ms per stage, sandbox verify, GitHub PR payload generator
+- [x] v2.0: persistent incident store, history drawer, MTTR analytics

@@ -39,6 +39,7 @@ export function useVoiceAlerts(agent) {
   const runId = agent?.runId;
   const status = agent?.status;
   const scenarioId = agent?.scenarioId;
+  const noOutage = Boolean(agent?.noOutage);
 
   useEffect(() => {
     if (runId == null) return;
@@ -48,10 +49,10 @@ export function useVoiceAlerts(agent) {
     lastKey.current = key;
     if (isFirst || !enabledRef.current) return;
 
-    if (status === 'running' && scenarioId !== 'malicious_patch') speak(ANNOUNCEMENTS.outage);
+    if (status === 'running' && !noOutage && scenarioId !== 'malicious_patch' && scenarioId !== 'input_injection') speak(ANNOUNCEMENTS.outage);
     else if (status === 'resolved') speak(ANNOUNCEMENTS.healed);
     else if (status === 'blocked') speak(ANNOUNCEMENTS.blocked);
-  }, [runId, status, scenarioId]);
+  }, [runId, status, scenarioId, noOutage]);
 
   // Browsers load voices asynchronously
   useEffect(() => {

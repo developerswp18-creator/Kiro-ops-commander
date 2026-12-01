@@ -40,7 +40,13 @@ Input: `stackTrace` (10-20,000 chars), `service?`. Uses Gemini when `GEMINI_API_
 Deploy a patch. Input: `service`, `filePath`, `patch`, `dryRun?`.
 The patch is scanned by the guardrails engine first. A match returns `isError: true` with `status: "SECURITY_BLOCKED"` and the findings; nothing is deployed.
 
-## AI Guardrails (14 rules)
+## Guardrails at the MCP boundary
+
+- `analyze_stack_trace` runs **Layer 1** first: prompt-injection input returns `isError` with `status: "INPUT_BLOCKED"` (the model is not called); secrets and PII are redacted before Gemini sees the trace.
+- `apply_hotfix_patch` runs **Layer 2** (regex rules) and then **Layer 3** (LLM judge, blocks below 80/100). Both return `status: "SECURITY_BLOCKED"` with a `layer` field.
+- `get_live_cloudwatch_logs` redacts secrets in returned events.
+
+## Layer 2 rules (14)
 
 `rm -rf`, recursive delete APIs, `DROP TABLE|DATABASE|SCHEMA`, `TRUNCATE`, unbounded `DELETE FROM`, `process.exit|abort|kill`, `eval(`, `new Function(`, `child_process`, `curl | sh`, credential file access, fork bombs, `chmod 777`, `mkfs`/`dd` disk wipes. Patches over 20,000 characters or empty patches are also rejected. Scanning is line-based regex: it is a fast first line of defense, not a sandbox.
 
