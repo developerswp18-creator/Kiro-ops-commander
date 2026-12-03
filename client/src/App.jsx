@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Loader2, ShieldAlert, WifiOff, X } from 'lucide-react';
-import ScrollyHero from './hero/ScrollyHero.jsx';
+import Hero from './hero/Hero.jsx';
 import TopBar from './components/TopBar.jsx';
 import AuthModal from './components/AuthModal.jsx';
 import DocsModal from './components/DocsModal.jsx';
@@ -61,7 +61,7 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-carbon text-ink">
-      <ScrollyHero />
+      <Hero />
 
       <div id="console" className="relative scroll-mt-0 border-t border-line">
         <TopBar snap={snap} onDocs={() => setDocs(true)} onAuth={() => setAuthOpen(true)} onHistory={() => setHistoryOpen(true)} notify={notify} voice={voice} />
