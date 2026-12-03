@@ -43,6 +43,17 @@ Requires Node 20.12 or newer. Without `GEMINI_API_KEY` (or when the network is s
 - **GitHub PR payload generator**: branch name, git-compatible commit SHA, title, body, unified diff and the four REST requests (create ref, commit file, open PR, label). It is a **dry run**; nothing is pushed.
 - **Persistent incident history**: every healed and blocked incident is stored in `server/data/incidents.json` (atomic writes, corrupt-file recovery, newest 100 kept). The **Incident History** drawer shows MTTR (mean, median, p95, best, worst, trend), guardrail block rate by layer, cost saved, and a PR preview for each healed incident. History also seeds the cost ticker, so totals survive restarts.
 
+## 3D WebGL scrollytelling hero
+
+The hero is a 300vh sticky `<Canvas>` (three.js, `@react-three/fiber`, `@react-three/drei`) driven by Framer Motion's `useScroll`:
+
+- **Scene:** a multi-ring cloud core, 12 orbiting microservice nodes (one is the scroll-driven anomaly node), an MCP Protocol Bridge portal and a Gemini AI engine.
+- **Custom GLSL** (`client/src/hero3d/shaders.js`): energy pulse waves, fresnel edge glow and a dynamic colour shift (emerald healthy, crimson anomaly, amber guardrail scan), plus GPU particle trails that follow cubic Bezier splines and speed up with scroll position and velocity.
+- **Camera:** position, look-at and FOV interpolate across the four chapters (wide orbit, dive into the rings, anomaly + MCP close-up, pull-back reveal) with frame-rate independent damping.
+- **Typography:** word and character reveals use Framer Motion spring physics (`KineticText.jsx`).
+- **Fail-safes:** the 3D chunk is lazy-loaded. The lightweight SVG hero is used automatically when WebGL is missing, on low-power devices (2 cores or fewer, 2 GB RAM or less, Save-Data, reduced motion), after a lost context, a shader compile error, a render error, a failed chunk download, or sustained low FPS. Rendering pauses when the hero is off-screen, and geometries, materials and the renderer are disposed on unmount.
+- **Overrides:** `?hero=3d` forces the 3D hero, `?hero=2d` forces the fallback. A runtime failure is remembered for the browser session.
+
 ## Architecture
 
 ```

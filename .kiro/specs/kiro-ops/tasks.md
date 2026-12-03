@@ -8,3 +8,4 @@
 - [x] v2.0: Layer 1 input guardrail, Layer 3 LLM judge, guardrail telemetry card
 - [x] v2.0: 4-stage pipeline with measured ms per stage, sandbox verify, GitHub PR payload generator
 - [x] v2.0: persistent incident store, history drawer, MTTR analytics
+- [x] v2.1: 3D WebGL scrollytelling hero (custom GLSL, particle trails, cinematic camera, spring typography) with 2D fallback
