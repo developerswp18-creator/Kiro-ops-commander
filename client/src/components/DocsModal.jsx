@@ -142,7 +142,8 @@ const SPEC = [
       'R1  Live mission control: health, region, telemetry (CPU, memory, latency, error rate) refreshed every second.',
       'R2  Incident simulator: memory leak, SQL deadlock, DDoS spike, malicious patch injection.',
       'R3  Autonomous pipeline: ingest logs (MCP), Gemini root cause, guardrail audit, verified deploy.',
-      'R4  Guardrails block rm -rf, DROP TABLE, process.exit, eval and similar before deployment.',
+      'R4  3-layer guardrails: input sanitizer, 14 deterministic output rules, LLM judge (score < 80 blocks).',
+      'R6  Incident history persists to server/data/incidents.json with MTTR analytics and a GitHub PR preview per fix.',
       'R5  Fail-safe: no Gemini key or network timeout must never block the demo.',
     ],
   },
@@ -250,7 +251,10 @@ export default function DocsModal({ open, onClose, region }) {
 
         {tab === 2 && (
           <div>
-            <p className="mb-3 text-mute">Every patch is scanned line by line before deployment. Any match blocks the rollout and raises a Security Blocked alert.</p>
+            <p className="mb-3 text-mute">
+              Three independent layers: <b className="text-ink">L1</b> input guardrail (prompt injection + secret redaction, before Gemini), <b className="text-ink">L2</b> deterministic regex rules on the patch (below),
+              and <b className="text-ink">L3</b> an LLM-as-a-judge critic that blocks deployment under a 80/100 security score. Any layer can raise a Security Blocked alert.
+            </p>
             <table className="w-full text-left text-[11px]">
               <thead className="text-dim">
                 <tr><th className="py-1">ID</th><th>Rule</th><th>Severity</th></tr>

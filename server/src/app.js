@@ -6,7 +6,9 @@ import os from 'node:os';
 
 import { Ring } from './ring.js';
 import { Cluster, REGION_PROFILES } from './cluster.js';
-import { Agent } from './agent.js';
+import { Agent, BASELINE_MANUAL_MTTR_MS } from './agent.js';
+import { IncidentStore } from './incidentStore.js';
+import { judgeThreshold } from './core/judge.js';
 import { GEMINI_MODEL } from './core/gemini.js';
 import { INCIDENT_TYPES, CUSTOM_INPUT_MIN, CUSTOM_INPUT_MAX } from './core/scenarios.js';
 import { GUARDRAIL_RULES } from './core/guardrails.js';
@@ -23,12 +25,13 @@ export function createRuntime() {
   const logs = new Ring(500);
   const mcpEvents = new Ring(200);
   const cluster = new Cluster({ log: (e) => logs.push({ ts: Date.now(), ...e }) });
-  const agent = new Agent({ cluster, logs, mcpEvents });
-  return { logs, mcpEvents, cluster, agent };
+  const store = new IncidentStore();
+  const agent = new Agent({ cluster, logs, mcpEvents, store });
+  return { logs, mcpEvents, cluster, agent, store };
 }
 
 export function createApp(rt = createRuntime()) {
-  const { logs, mcpEvents, cluster, agent } = rt;
+  const { logs, mcpEvents, cluster, agent, store } = rt;
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', 'loopback');
@@ -113,7 +116,15 @@ export function createApp(rt = createRuntime()) {
       history: cluster.history,
       host: cluster.hostInfo(),
       agent: view,
-      guardrails: { enforced: true, rules: GUARDRAIL_RULES.length, blocked: agent.stats.blocked, scans: agent.stats.scans },
+      guardrails: {
+        enforced: true,
+        rules: GUARDRAIL_RULES.length,
+        blocked: agent.stats.blocked,
+        scans: agent.stats.scans,
+        layerBlocks: agent.stats.layerBlocks,
+        judgeThreshold: judgeThreshold(),
+      },
+      historyCount: store.count(),
       mcp: { tools: 3, active: 3 },
       ai: { model: GEMINI_MODEL, geminiConfigured: geminiConfigured() },
       logs: logs.since(logCursor, 150),
@@ -191,10 +202,36 @@ export function createApp(rt = createRuntime()) {
   });
 
   app.get('/api/postmortem', (_req, res) => {
-    const md = buildPostMortem(agent.lastIncident, cluster.region);
+    const md = agent.lastIncident?.record?.postmortemMd ?? buildPostMortem(agent.lastIncident, cluster.region) ?? store.latest()?.postmortemMd ?? null;
     if (!md) return res.status(404).json({ error: 'not_found', message: 'No completed incident yet. Trigger one first.' });
     res.type('text/markdown').set('Content-Disposition', 'attachment; filename="kiro-ops-postmortem.md"').send(md);
   });
+
+  // ---- persistent incident history & MTTR analytics ----
+  const ID_RE = /^INC-[A-Z0-9]{1,16}$/;
+  app.get('/api/history', (_req, res) => {
+    res.json({ incidents: store.list(), analytics: store.analytics(BASELINE_MANUAL_MTTR_MS) });
+  });
+  app.get('/api/history/:id', (req, res) => {
+    const rec = ID_RE.test(req.params.id) ? store.detail(req.params.id) : null;
+    if (!rec) return res.status(404).json({ error: 'not_found', message: 'Incident not found.' });
+    res.json({ incident: rec });
+  });
+  app.get('/api/history/:id/postmortem', (req, res) => {
+    const rec = ID_RE.test(req.params.id) ? store.get(req.params.id) : null;
+    if (!rec?.postmortemMd) return res.status(404).json({ error: 'not_found', message: 'Incident not found.' });
+    res.type('text/markdown').set('Content-Disposition', `attachment; filename="kiro-ops-${rec.id}.md"`).send(rec.postmortemMd);
+  });
+  app.post('/api/history/clear', actionLimiter, asyncHandler(async (req, res) => {
+    await store.clear();
+    agent.stats.totalSavedUsd = 0;
+    agent.stats.resolved = 0;
+    agent.stats.blocked = 0;
+    agent.stats.layerBlocks = { l1: 0, l2: 0, l3: 0 };
+    agent.lastIncident = null;
+    logs.push({ ts: Date.now(), source: 'agent', level: 'warn', message: `[AGENT] Incident history cleared by ${req.user.name}` });
+    res.json({ ok: true });
+  }));
 
   app.use('/api', (_req, res) => res.status(404).json({ error: 'not_found', message: 'Unknown API route.' }));
 
@@ -222,6 +259,7 @@ export function createApp(rt = createRuntime()) {
   logs.push({ ts: Date.now(), source: 'agent', level: 'info', message: `[AGENT] Kiro-Ops online on ${os.hostname()}. Gemini ${geminiConfigured() ? 'configured' : 'offline mode (fail-safe playbook)'}.` });
 
   app.locals.stop = () => clearInterval(timer);
+  app.locals.store = store;
   return app;
 }
 

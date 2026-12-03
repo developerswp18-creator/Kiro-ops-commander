@@ -1,4 +1,4 @@
-# Kiro-Ops: Autonomous Self-Healing SRE Agent with Custom MCP Server & AI Guardrails
+# Kiro-Ops v2.0 (Enterprise SRE Edition): Autonomous Self-Healing SRE Agent with Custom MCP Server & AI Guardrails
 
 Kiro-Ops detects an incident, ingests logs through a **custom MCP server**, asks **Gemini** for a root cause and a structured code patch, passes the patch through an **AI Guardrails engine**, and deploys it. The whole loop is visible in a live mission-control dashboard fronted by a scroll-driven architecture story.
 
@@ -29,7 +29,19 @@ Requires Node 20.12 or newer. Without `GEMINI_API_KEY` (or when the network is s
 4. Click **Download Post-Mortem (.md)**.
 5. Switch **Voice Alerts** to ON in the top bar and trigger an incident: the browser speaks the outage, healed and security-blocked announcements (Web Speech API; needs a browser with `speechSynthesis`, no backend involved).
 6. Expand **Custom Stack Trace / Error Healer** in the simulator, paste any error log or code, and click **Analyze & Heal Custom Error**. The pipeline, MCP inspector and code diff show a live diagnosis. Without Gemini, a known failure class (OOM, deadlock, DDoS) uses its vetted playbook and anything else gets a generic timeout-and-retry guard.
-7. Open **View Kiro Specs & MCP Docs**, then the **Hackathon Engineering Metrics** tab, to see credits, the live guardrail rule count and one-click tests for all 3 MCP tools.
+7. Click **Test Input Injection** in the guardrail card: Layer 1 blocks the prompt injection, redacts the leaked credentials and Gemini is never called. Then open **Incident History** in the top bar to see MTTR analytics and the GitHub PR preview for healed incidents. Refresh the page: history persists.
+8. Open **View Kiro Specs & MCP Docs**, then the **Hackathon Engineering Metrics** tab, to see credits, the live guardrail rule count and one-click tests for all 3 MCP tools.
+
+## What's new in v2.0
+
+- **3-layer AI guardrails**, each independently verifiable and shown live in the *3-Layer Guardrail Telemetry* card:
+  1. **L1 Input guardrail**: detects prompt injection (11 patterns, Unicode-normalized) and redacts secrets/PII (keys, tokens, JWTs, passwords, emails, card numbers) *before* Gemini or any MCP tool sees the text. Redaction also applies to logs, MCP payloads, stored history and the post-mortem. **Test Input Injection** button demonstrates a block.
+  2. **L2 Deterministic output guardrail**: 14 regex rules on generated patches (`rm -rf`, `DROP TABLE`, `process.exit`, `eval`, ...).
+  3. **L3 LLM-as-a-judge critic**: scores every patch 0 to 100 with a five-way risk breakdown. Final score is `min(Gemini judge, deterministic critic)`, and deployment is blocked below 80 (`JUDGE_MIN_SCORE`). Offline, the deterministic critic decides alone and the UI says so.
+- **4-stage pipeline visualizer** with measured execution time (ms) per stage: Telemetry & MCP Log Ingestion, Gemini Root-Cause Forensics, 3-Layer Guardrail Gate, Sandbox Verify & GitHub PR Dispatch.
+- **Sandbox verify**: the patch is syntax-checked with `node --check` in a private temp dir (never executed) and re-scanned by L2. The canary health check is simulated and labelled as such.
+- **GitHub PR payload generator**: branch name, git-compatible commit SHA, title, body, unified diff and the four REST requests (create ref, commit file, open PR, label). It is a **dry run**; nothing is pushed.
+- **Persistent incident history**: every healed and blocked incident is stored in `server/data/incidents.json` (atomic writes, corrupt-file recovery, newest 100 kept). The **Incident History** drawer shows MTTR (mean, median, p95, best, worst, trend), guardrail block rate by layer, cost saved, and a PR preview for each healed incident. History also seeds the cost ticker, so totals survive restarts.
 
 ## Architecture
 
@@ -39,9 +51,10 @@ Requires Node 20.12 or newer. Without `GEMINI_API_KEY` (or when the network is s
    ▼
  Express API :3001 ── helmet · cors · rate-limit · zod-free validators · global error handler
    ├─ cluster.js    simulated microservice cluster + REAL os telemetry (CPU, memory, load)
-   ├─ agent.js      pipeline: ingest → analyze → guardrail → deploy
+   ├─ agent.js      4-stage pipeline: ingest → forensics → 3-layer gate → sandbox + PR
+   ├─ incidentStore.js  persistent history (server/data/incidents.json)
    ├─ mcpBridge.js  runs MCP tool handlers in-process, records JSON-RPC envelopes
-   └─ core/         guardrails.js · scenarios.js · gemini.js   (no dependencies)
+   └─ core/         inputGuard.js (L1) · guardrails.js (L2) · judge.js (L3) · sandbox.js · pullRequest.js · diff.js · gemini.js
                        ▲
  MCP Server (stdio) ───┘  mcp-server/src/tools.js is the single source of truth for the 3 tools
 ```
@@ -51,7 +64,7 @@ The backend and the standalone MCP server execute the **same** tool handlers (`m
 ### Fail-safes
 
 - Gemini: 9 s timeout, any HTTP/JSON/shape error leads to the offline playbook. The API key is only read server-side and sent in a header, never logged or returned.
-- Guardrails run twice: in the pipeline (step 3) and inside `apply_hotfix_patch` itself. If Gemini returns an unsafe patch, the agent retries with the vetted playbook.
+- Guardrails run in the pipeline gate and again inside the MCP tools: `analyze_stack_trace` enforces L1, `apply_hotfix_patch` enforces L2 and L3. If Gemini returns an unsafe patch, the agent retries with the vetted playbook.
 - Backend: `uncaughtException` and `unhandledRejection` are logged and ignored, every route is wrapped by the global error handler, the simulation tick and pipeline have their own try/catch.
 
 ### API
@@ -61,10 +74,14 @@ The backend and the standalone MCP server execute the **same** tool handlers (`m
 | `GET /api/health` | no | liveness, Gemini configured flag |
 | `POST /api/auth/demo \| login \| signup` | no | issue JWT (demo auth: any well-formed credentials) |
 | `GET /api/snapshot?logs=&mcp=` | JWT | metrics, history, agent state, new logs and MCP events |
-| `POST /api/incidents {type}` | JWT | `memory_leak`, `sql_deadlock`, `ddos`, `malicious_patch` |
+| `POST /api/incidents {type}` | JWT | `memory_leak`, `sql_deadlock`, `ddos`, `malicious_patch`, `input_injection` |
 | `POST /api/incident {input}` | JWT | custom error log / stack trace / code (10 to 8000 chars) through the full pipeline |
 | `POST /api/mcp/call {name, args}` | JWT | run one MCP tool live (used by the metrics tab) |
 | `GET /api/hackathon` | JWT | credits, guardrail rule count, agent stats |
+| `GET /api/history` | JWT | incident summaries + MTTR / block-rate analytics |
+| `GET /api/history/:id` | JWT | full incident: steps, guardrail layers, sandbox, PR preview |
+| `GET /api/history/:id/postmortem` | JWT | stored Markdown post-mortem |
+| `POST /api/history/clear` | JWT | wipe stored history |
 | `POST /api/region {region}` | JWT | `ap-south-1`, `us-east-1` |
 | `POST /api/reset` | JWT | back to baseline |
 | `GET /api/postmortem` | JWT | Markdown post-mortem of the last incident |

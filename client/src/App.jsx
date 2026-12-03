@@ -10,6 +10,8 @@ import SimulatorBar from './components/SimulatorBar.jsx';
 import Consoles from './components/Consoles.jsx';
 import Pipeline from './components/Pipeline.jsx';
 import DiffViewer from './components/DiffViewer.jsx';
+import GuardrailCard from './components/GuardrailCard.jsx';
+import HistoryDrawer from './components/HistoryDrawer.jsx';
 import { useSnapshot } from './lib/useSnapshot.js';
 import { useVoiceAlerts } from './lib/useVoiceAlerts.js';
 import { useAuth } from './lib/auth.jsx';
@@ -46,13 +48,14 @@ export default function App() {
   const voice = useVoiceAlerts(snap?.agent);
   const [docs, setDocs] = useState(false);
   const [authOpen, setAuthOpen] = useState(false);
-  const [toast, setToast] = useState('');
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [toast, setToast] = useState(null);
   const timer = useRef(0);
 
-  const notify = useCallback((msg) => {
-    setToast(msg);
+  const notify = useCallback((msg, type = 'error') => {
+    setToast({ msg, type });
     clearTimeout(timer.current);
-    timer.current = setTimeout(() => setToast(''), 4500);
+    timer.current = setTimeout(() => setToast(null), 4500);
   }, []);
   useEffect(() => () => clearTimeout(timer.current), []);
 
@@ -61,7 +64,7 @@ export default function App() {
       <ScrollyHero />
 
       <div id="console" className="relative scroll-mt-0 border-t border-line">
-        <TopBar snap={snap} onDocs={() => setDocs(true)} onAuth={() => setAuthOpen(true)} notify={notify} voice={voice} />
+        <TopBar snap={snap} onDocs={() => setDocs(true)} onAuth={() => setAuthOpen(true)} onHistory={() => setHistoryOpen(true)} notify={notify} voice={voice} />
 
         <main className="mx-auto max-w-[1500px] space-y-3 px-4 py-5 md:px-6">
           {!online && (
@@ -86,7 +89,8 @@ export default function App() {
               </div>
               <MetricsGrid snap={snap} />
               <SimulatorBar agent={snap.agent} notify={notify} />
-              <Pipeline agent={snap.agent} />
+              <Pipeline agent={snap.agent} now={snap.serverTime} />
+              <GuardrailCard agent={snap.agent} guardrails={snap.guardrails} notify={notify} />
               <Consoles logs={logs} mcp={mcp} />
               <DiffViewer agent={snap.agent} notify={notify} />
             </>
@@ -103,17 +107,18 @@ export default function App() {
             initial={{ opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 12 }}
-            className="fixed bottom-6 left-1/2 z-[120] flex -translate-x-1/2 items-center gap-3 border border-ops-red bg-carbon px-4 py-2.5 text-xs text-ops-red"
+            className={`fixed bottom-6 left-1/2 z-[130] flex -translate-x-1/2 items-center gap-3 border bg-carbon px-4 py-2.5 text-xs ${toast.type === 'ok' ? 'border-ops-green text-ops-green' : 'border-ops-red text-ops-red'}`}
             role="alert"
           >
-            {toast}
-            <button type="button" onClick={() => setToast('')} aria-label="Dismiss"><X size={13} /></button>
+            {toast.msg}
+            <button type="button" onClick={() => setToast(null)} aria-label="Dismiss"><X size={13} /></button>
           </motion.div>
         )}
       </AnimatePresence>
 
       <DocsModal open={docs} onClose={() => setDocs(false)} region={snap?.region} />
       <AuthModal open={authOpen} onClose={() => setAuthOpen(false)} />
+      <HistoryDrawer open={historyOpen} onClose={() => setHistoryOpen(false)} refreshKey={`${snap?.agent?.runId}:${snap?.agent?.status}:${snap?.historyCount}`} notify={notify} />
     </div>
   );
 }

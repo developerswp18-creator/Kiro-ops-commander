@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { BookOpen, ChevronDown, Globe, LogIn, Plug, ShieldCheck, User, Volume2, VolumeX } from 'lucide-react';
+import { BookOpen, ChevronDown, Globe, History, LogIn, Plug, ShieldCheck, User, Volume2, VolumeX } from 'lucide-react';
 import { Badge, useClickOutside } from './ui.jsx';
 import { OPERATORS, useAuth } from '../lib/auth.jsx';
 import { api } from '../lib/api.js';
@@ -113,7 +113,7 @@ function VoiceToggle({ voice }) {
   );
 }
 
-export default function TopBar({ snap, onDocs, onAuth, notify, voice }) {
+export default function TopBar({ snap, onDocs, onAuth, onHistory, notify, voice }) {
   const changeRegion = async (id) => {
     try {
       await api('/region', { method: 'POST', body: { region: id } });
@@ -134,6 +134,14 @@ export default function TopBar({ snap, onDocs, onAuth, notify, voice }) {
           <Badge tone="amber" icon={Plug}>MCP Server: {snap?.mcp?.active ?? 3} Tools Active</Badge>
           <Badge tone="green" icon={ShieldCheck}>AI Guardrails: ENFORCED</Badge>
           {voice && <VoiceToggle voice={voice} />}
+          <button
+            type="button"
+            onClick={onHistory}
+            className="flex items-center gap-2 border border-line-hi px-3 py-1.5 text-[11px] font-semibold text-ink hover:border-ops-amber hover:text-ops-amber"
+          >
+            <History size={13} /> Incident History
+            {snap?.historyCount > 0 && <span className="bg-ops-amber px-1.5 text-[10px] font-extrabold text-carbon">{snap.historyCount}</span>}
+          </button>
           <button
             type="button"
             onClick={onDocs}

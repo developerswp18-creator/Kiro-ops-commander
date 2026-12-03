@@ -5,12 +5,13 @@
 import { randomUUID } from 'node:crypto';
 import { SCENARIOS, NORMAL_ENDPOINTS } from '../../server/src/core/scenarios.js';
 import { analyzeStackTrace } from '../../server/src/core/gemini.js';
+import { judgePatch } from '../../server/src/core/judge.js';
 
 const deployments = [];
 
 function synthLogs(logGroup, limit) {
   const service = logGroup.split('/').pop();
-  const scenario = Object.values(SCENARIOS).find((s) => s.service === service && s.id !== 'malicious_patch');
+  const scenario = Object.values(SCENARIOS).find((s) => s.service === service && !s.noOutage);
   const now = Date.now();
   const events = [];
   for (let i = 0; i < limit; i++) {
@@ -36,6 +37,9 @@ export function createStandaloneContext() {
     },
     async analyze({ stackTrace, service }) {
       return analyzeStackTrace({ stackTrace, service });
+    },
+    async judge({ patch, filePath }) {
+      return judgePatch({ patch, filePath });
     },
     async deploy({ service, filePath }) {
       const record = { deploymentId: `dep-${randomUUID().slice(0, 8)}`, service, filePath, strategy: 'canary 10% -> 100%', healthCheck: 'pass', at: new Date().toISOString() };
