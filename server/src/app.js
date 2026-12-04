@@ -13,6 +13,8 @@ import { GEMINI_MODEL } from './core/gemini.js';
 import { INCIDENT_TYPES, CUSTOM_INPUT_MIN, CUSTOM_INPUT_MAX } from './core/scenarios.js';
 import { GUARDRAIL_RULES } from './core/guardrails.js';
 import { buildPostMortem } from './postmortem.js';
+import { isStateless, verifyRun, finishedRecord } from './stateless.js';
+import { registerStateless, collectHistory } from './statelessRoutes.js';
 import { OPERATORS, issueToken, requireAuth, validateCredentials, userFromEmail } from './auth.js';
 
 const asyncHandler = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
@@ -32,6 +34,7 @@ export function createRuntime() {
 
 export function createApp(rt = createRuntime()) {
   const { logs, mcpEvents, cluster, agent, store } = rt;
+  const stateless = isStateless();
   const app = express();
   app.disable('x-powered-by');
   // Behind Vercel's edge the client IP arrives via X-Forwarded-For; trust exactly one hop so rate limiting keys on the real client.
@@ -47,7 +50,7 @@ export function createApp(rt = createRuntime()) {
     cors({
       origin: (origin, cb) => cb(null, !origin || allowed.includes(origin)),
       methods: ['GET', 'POST'],
-      allowedHeaders: ['Content-Type', 'Authorization'],
+      allowedHeaders: ['Content-Type', 'Authorization', 'X-Kiro-Run', 'X-Kiro-Region', 'X-Kiro-Ledger'],
       maxAge: 600,
     }),
   );
@@ -100,6 +103,10 @@ export function createApp(rt = createRuntime()) {
 
   app.get('/api/auth/me', (req, res) => res.json({ user: req.user }));
   app.get('/api/operators', (_req, res) => res.json({ operators: Object.values(OPERATORS) }));
+
+  // Serverless: every instance rebuilds the run from the client's signed token (see stateless.js). These handlers
+  // are registered first, so they shadow the in-memory ones below.
+  if (stateless) registerStateless(app, { cluster, actionLimiter, asyncHandler, aiModel: GEMINI_MODEL });
 
   app.get('/api/mcp/tools', (_req, res) => res.json({ tools: agent.bridge.tools(), guardrailRules: GUARDRAIL_RULES }));
 
@@ -213,16 +220,31 @@ export function createApp(rt = createRuntime()) {
   app.get('/api/history', (_req, res) => {
     res.json({ incidents: store.list(), analytics: store.analytics(BASELINE_MANUAL_MTTR_MS) });
   });
-  app.get('/api/history/:id', (req, res) => {
-    const rec = ID_RE.test(req.params.id) ? store.detail(req.params.id) : null;
+  // Body: { tokens: string[] } (run tokens the browser remembers). Only used in stateless mode; always safe to call.
+  app.post('/api/history/query', asyncHandler(async (req, res) => {
+    const tokens = Array.isArray(req.body?.tokens) ? req.body.tokens.filter((t) => typeof t === 'string') : [];
+    res.json(stateless ? await collectHistory(store, tokens) : { incidents: store.list(), analytics: store.analytics(BASELINE_MANUAL_MTTR_MS) });
+  }));
+  // Stateless: an instance that never saw the run rebuilds it from the signed token (?token=...).
+  const findRecord = async (req) => {
+    if (!ID_RE.test(req.params.id)) return null;
+    const stored = store.get(req.params.id);
+    if (stored) return stored;
+    if (!stateless) return null;
+    const desc = verifyRun(req.query.token);
+    return desc && desc.id === req.params.id ? finishedRecord(desc) : null;
+  };
+  app.get('/api/history/:id', asyncHandler(async (req, res) => {
+    const rec = await findRecord(req);
     if (!rec) return res.status(404).json({ error: 'not_found', message: 'Incident not found.' });
-    res.json({ incident: rec });
-  });
-  app.get('/api/history/:id/postmortem', (req, res) => {
-    const rec = ID_RE.test(req.params.id) ? store.get(req.params.id) : null;
+    const { postmortemMd, ...rest } = rec; // eslint-disable-line no-unused-vars
+    return res.json({ incident: rest });
+  }));
+  app.get('/api/history/:id/postmortem', asyncHandler(async (req, res) => {
+    const rec = await findRecord(req);
     if (!rec?.postmortemMd) return res.status(404).json({ error: 'not_found', message: 'Incident not found.' });
-    res.type('text/markdown').set('Content-Disposition', `attachment; filename="kiro-ops-${rec.id}.md"`).send(rec.postmortemMd);
-  });
+    return res.type('text/markdown').set('Content-Disposition', `attachment; filename="kiro-ops-${rec.id}.md"`).send(rec.postmortemMd);
+  }));
   app.post('/api/history/clear', actionLimiter, asyncHandler(async (req, res) => {
     await store.clear();
     agent.stats.totalSavedUsd = 0;
@@ -248,8 +270,8 @@ export function createApp(rt = createRuntime()) {
     });
   });
 
-  // ---- simulation loop ----
-  const timer = setInterval(() => {
+  // ---- simulation loop (stateful mode only; stateless mode derives metrics from the clock) ----
+  const timer = stateless ? null : setInterval(() => {
     try {
       cluster.tick();
     } catch (err) {
@@ -259,7 +281,7 @@ export function createApp(rt = createRuntime()) {
   cluster.tick();
   logs.push({ ts: Date.now(), source: 'agent', level: 'info', message: `[AGENT] Kiro-Ops online on ${os.hostname()}. Gemini ${geminiConfigured() ? 'configured' : 'offline mode (fail-safe playbook)'}.` });
 
-  app.locals.stop = () => clearInterval(timer);
+  app.locals.stop = () => timer && clearInterval(timer);
   app.locals.store = store;
   return app;
 }

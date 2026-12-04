@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from './api.js';
+import { recordFinished } from './runState.js';
 import { useAuth } from './auth.jsx';
 
 const MAX_LOGS = 160;
@@ -30,6 +31,7 @@ export function useSnapshot() {
         if (s.logs.length) setLogs((prev) => [...prev, ...s.logs].slice(-MAX_LOGS));
         if (s.mcpEvents.length) setMcp((prev) => [...prev, ...s.mcpEvents].slice(-MAX_MCP));
       }
+      if (s.mode === 'stateless') recordFinished(s.agent);
       setSnap(s);
       setOnline(true);
     } catch {

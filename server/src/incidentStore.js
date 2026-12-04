@@ -90,29 +90,33 @@ export class IncidentStore {
   }
 
   analytics(baselineMs) {
-    const rs = this.records;
-    const resolved = rs.filter((r) => r.status === 'resolved');
-    const blocked = rs.filter((r) => r.status === 'blocked');
-    const mttrs = resolved.map((r) => r.mttrMs).filter((n) => Number.isFinite(n)).sort((a, b) => a - b);
-    const mean = mttrs.length ? mttrs.reduce((a, b) => a + b, 0) / mttrs.length : null;
-    const pick = (q) => (mttrs.length ? mttrs[Math.min(mttrs.length - 1, Math.floor(q * mttrs.length))] : null);
-    const count = (fn) => rs.reduce((n, r) => n + (fn(r) ? 1 : 0), 0);
-    return {
-      total: rs.length,
-      resolved: resolved.length,
-      blocked: blocked.length,
-      blockRatePct: rs.length ? Math.round((blocked.length / rs.length) * 1000) / 10 : 0,
-      mttr: { meanMs: mean, medianMs: pick(0.5), p95Ms: pick(0.95), bestMs: mttrs[0] ?? null, worstMs: mttrs[mttrs.length - 1] ?? null, baselineMs },
-      mttrImprovementPct: mean && baselineMs ? Math.round((1 - mean / baselineMs) * 1000) / 10 : null,
-      totalSavedUsd: Math.round(resolved.reduce((a, r) => a + (r.savedUsd || 0), 0)),
-      layerBlocks: { l1: count((r) => r.blockedBy === 'L1'), l2: count((r) => r.blockedBy === 'L2'), l3: count((r) => r.blockedBy === 'L3') },
-      bySource: { gemini: count((r) => r.analysis?.source === 'gemini'), offline: count((r) => r.analysis?.source === 'fallback-offline') },
-      trend: resolved.slice(-20).map((r) => ({ id: r.id, at: r.endedAt, mttrMs: r.mttrMs })),
-    };
+    return computeAnalytics(this.records, baselineMs);
   }
 }
 
-function summarize(r) {
+/** Pure analytics over any list of incident records (store records, or records rebuilt in stateless mode). */
+export function computeAnalytics(rs, baselineMs) {
+  const resolved = rs.filter((r) => r.status === 'resolved');
+  const blocked = rs.filter((r) => r.status === 'blocked');
+  const mttrs = resolved.map((r) => r.mttrMs).filter((n) => Number.isFinite(n)).sort((a, b) => a - b);
+  const mean = mttrs.length ? mttrs.reduce((a, b) => a + b, 0) / mttrs.length : null;
+  const pick = (q) => (mttrs.length ? mttrs[Math.min(mttrs.length - 1, Math.floor(q * mttrs.length))] : null);
+  const count = (fn) => rs.reduce((n, r) => n + (fn(r) ? 1 : 0), 0);
+  return {
+    total: rs.length,
+    resolved: resolved.length,
+    blocked: blocked.length,
+    blockRatePct: rs.length ? Math.round((blocked.length / rs.length) * 1000) / 10 : 0,
+    mttr: { meanMs: mean, medianMs: pick(0.5), p95Ms: pick(0.95), bestMs: mttrs[0] ?? null, worstMs: mttrs[mttrs.length - 1] ?? null, baselineMs },
+    mttrImprovementPct: mean && baselineMs ? Math.round((1 - mean / baselineMs) * 1000) / 10 : null,
+    totalSavedUsd: Math.round(resolved.reduce((a, r) => a + (r.savedUsd || 0), 0)),
+    layerBlocks: { l1: count((r) => r.blockedBy === 'L1'), l2: count((r) => r.blockedBy === 'L2'), l3: count((r) => r.blockedBy === 'L3') },
+    bySource: { gemini: count((r) => r.analysis?.source === 'gemini'), offline: count((r) => r.analysis?.source === 'fallback-offline') },
+    trend: resolved.slice(-20).map((r) => ({ id: r.id, at: r.endedAt, mttrMs: r.mttrMs })),
+  };
+}
+
+export function summarize(r) {
   const { postmortemMd, analysis, pr, guardrails, sandbox, ...rest } = r; // eslint-disable-line no-unused-vars
   return {
     ...rest,

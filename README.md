@@ -60,7 +60,17 @@ The hero is a 300vh sticky `<Canvas>` (three.js, `@react-three/fiber`, `@react-t
 
 Set these in the Vercel project settings: `GEMINI_API_KEY` (optional), `JWT_SECRET`, and optionally `GITHUB_REPO`, `JUDGE_MIN_SCORE`, `KIRO_CREDITS_USED`. The `mcp-server` package is a local stdio tool and is not deployed.
 
-Serverless caveats: the simulated cluster, running pipeline and logs live in instance memory, and incident history is written to `/tmp` (the deployment filesystem is read-only), so history is ephemeral and not shared across instances. For a persistent demo, back the store with a database or run the API on a long-lived host.
+### Stateless deterministic mode (default on Vercel)
+
+Serverless instances share no memory and can start cold at any time, so on Vercel (or with `STATELESS=1`) the API runs without in-memory state:
+
+- Starting an incident returns an **HMAC-signed run token** (id, type, start time, region, operator, and for custom errors only the Layer 1-redacted text). The browser stores it and sends it back on every request (`X-Kiro-Run`, plus `X-Kiro-Region` and an `X-Kiro-Ledger` of cumulative counters).
+- Telemetry, the 60 s chart history, logs, MCP JSON-RPC traffic, the 4 pipeline stages, all three guardrail layers, sandbox checks and the PR preview are a **pure function of (token, time)**. Any instance, warm or cold, rebuilds the identical view. Tested: zero differences between two independent instances at the same timestamp. A forged or tampered token is rejected.
+- No background work: nothing runs after a response is sent, there is no `setInterval`, and `server/src/vercel.js` exports the Express app without `listen`.
+- History: finished runs are written to `/tmp/kiro-ops/incidents.json` as a per-instance cache. The browser also remembers the tokens of its last 12 finished runs, and any instance rebuilds those into the History drawer, MTTR analytics, PR previews and post-mortems. So history survives cold starts and instance hops for that browser without a database.
+- Deliberate trade-offs: inside runs, the vetted playbook and the deterministic judge are used instead of Gemini, because Gemini's output is not reproducible across instances. The MCP tool tester still calls Gemini per request. Stage times are modelled from input size rather than measured, and the UI labels them that way. History is per browser, not shared between users.
+
+Local `npm run dev` keeps the original stateful mode (live simulator, Gemini in the pipeline, measured timings). Set `STATELESS=1` to try the serverless behaviour locally, or `STATELESS=0` to force stateful on a long-lived host.
 
 ## Architecture
 

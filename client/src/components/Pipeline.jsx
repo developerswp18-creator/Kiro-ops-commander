@@ -112,7 +112,9 @@ export default function Pipeline({ agent, now }) {
         })}
       </ol>
       <div className="border-t border-line px-4 py-1.5 text-[9.5px] text-dim">
-        exec = measured work time (tool calls, scans, Gemini, sandbox). wall = elapsed time including demo pacing between stages.
+        {agent?.timing === 'modeled'
+          ? 'exec = modelled work time (stateless serverless mode: identical on every instance). wall = elapsed time including demo pacing.'
+          : 'exec = measured work time (tool calls, scans, Gemini, sandbox). wall = elapsed time including demo pacing between stages.'}
       </div>
     </Panel>
   );

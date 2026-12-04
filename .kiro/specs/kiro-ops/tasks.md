@@ -9,3 +9,4 @@
 - [x] v2.0: 4-stage pipeline with measured ms per stage, sandbox verify, GitHub PR payload generator
 - [x] v2.0: persistent incident store, history drawer, MTTR analytics
 - [x] v2.1: 3D WebGL scrollytelling hero (custom GLSL, particle trails, cinematic camera, spring typography) with 2D fallback
+- [x] Vercel multi-service deploy with stateless deterministic serverless mode (signed run tokens)

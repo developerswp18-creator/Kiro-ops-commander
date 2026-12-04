@@ -42,7 +42,7 @@ export class McpBridge {
 }
 
 /** Keep inspector payloads readable: truncate large string fields. */
-function summarize(data) {
+export function summarize(data) {
   const seen = JSON.stringify(
     data,
     (_k, v) => (typeof v === 'string' && v.length > 360 ? `${v.slice(0, 360)}… [+${v.length - 360} chars]` : v),
