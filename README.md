@@ -54,6 +54,14 @@ The hero is a 300vh sticky `<Canvas>` (three.js, `@react-three/fiber`, `@react-t
 - **Fail-safes:** the 3D chunk is lazy-loaded. The lightweight SVG hero is used automatically when WebGL is missing, on low-power devices (2 cores or fewer, 2 GB RAM or less, Save-Data, reduced motion), after a lost context, a shader compile error, a render error, a failed chunk download, or sustained low FPS. Rendering pauses when the hero is off-screen, and geometries, materials and the renderer are disposed on unmount.
 - **Overrides:** `?hero=3d` forces the 3D hero, `?hero=2d` forces the fallback. A runtime failure is remembered for the browser session.
 
+## Deploying to Vercel (multi-service)
+
+`vercel.json` defines two services in one project: `client` (Vite, served at `/`) and `server` (Express, served at `/api/*`). The API keeps its `/api` prefix, so no route or client URL changed. Local multi-service testing: `vercel dev`.
+
+Set these in the Vercel project settings: `GEMINI_API_KEY` (optional), `JWT_SECRET`, and optionally `GITHUB_REPO`, `JUDGE_MIN_SCORE`, `KIRO_CREDITS_USED`. The `mcp-server` package is a local stdio tool and is not deployed.
+
+Serverless caveats: the simulated cluster, running pipeline and logs live in instance memory, and incident history is written to `/tmp` (the deployment filesystem is read-only), so history is ephemeral and not shared across instances. For a persistent demo, back the store with a database or run the API on a long-lived host.
+
 ## Architecture
 
 ```
@@ -67,10 +75,10 @@ The hero is a 300vh sticky `<Canvas>` (three.js, `@react-three/fiber`, `@react-t
    ├─ mcpBridge.js  runs MCP tool handlers in-process, records JSON-RPC envelopes
    └─ core/         inputGuard.js (L1) · guardrails.js (L2) · judge.js (L3) · sandbox.js · pullRequest.js · diff.js · gemini.js
                        ▲
- MCP Server (stdio) ───┘  mcp-server/src/tools.js is the single source of truth for the 3 tools
+ MCP Server (stdio) ───┘  server/src/mcpTools.js is the single source of truth for the 3 tools
 ```
 
-The backend and the standalone MCP server execute the **same** tool handlers (`mcp-server/src/tools.js`), so what the dashboard's MCP Inspector shows is exactly what an external MCP client (Kiro IDE, Claude Desktop) would get. See [`mcp-server/README.md`](mcp-server/README.md).
+The backend and the standalone MCP server execute the **same** tool handlers (`server/src/mcpTools.js`), so what the dashboard's MCP Inspector shows is exactly what an external MCP client (Kiro IDE, Claude Desktop) would get. See [`mcp-server/README.md`](mcp-server/README.md).
 
 ### Fail-safes
 

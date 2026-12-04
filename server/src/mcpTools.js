@@ -1,6 +1,6 @@
 /**
  * Kiro-Ops SRE tool definitions, shared by:
- *   1. the standalone MCP stdio server (mcp-server/src/index.js), and
+ *   1. the standalone MCP stdio server (mcp-server/src/index.js, which imports this file), and
  *   2. the REST backend's in-process MCP bridge (server/src/mcpBridge.js).
  *
  * Handlers are transport-agnostic: they receive validated args plus a `ctx` object that
@@ -8,8 +8,8 @@
  * by the guardrails engine here, so the MCP boundary enforces safety on its own.
  */
 import { z } from 'zod';
-import { scanPatch } from '../../server/src/core/guardrails.js';
-import { scanInput } from '../../server/src/core/inputGuard.js';
+import { scanPatch } from './core/guardrails.js';
+import { scanInput } from './core/inputGuard.js';
 
 export const REGIONS = ['ap-south-1', 'us-east-1'];
 

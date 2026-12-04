@@ -34,7 +34,8 @@ export function createApp(rt = createRuntime()) {
   const { logs, mcpEvents, cluster, agent, store } = rt;
   const app = express();
   app.disable('x-powered-by');
-  app.set('trust proxy', 'loopback');
+  // Behind Vercel's edge the client IP arrives via X-Forwarded-For; trust exactly one hop so rate limiting keys on the real client.
+  app.set('trust proxy', process.env.VERCEL ? 1 : 'loopback');
 
   const allowed = (process.env.CORS_ORIGINS || 'http://localhost:5173,http://127.0.0.1:5173')
     .split(',')

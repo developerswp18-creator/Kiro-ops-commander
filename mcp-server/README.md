@@ -10,7 +10,7 @@ MCP client (Kiro IDE / Claude Desktop / smoke-test)
       ▼
 src/index.js            McpServer + StdioServerTransport, registers tools
       │
-src/tools.js            tool definitions: zod schema + handler(args, ctx)
+../server/src/mcpTools.js   tool definitions: zod schema + handler(args, ctx)
       │                 runTool() validates args, never throws, returns {isError, data}
       ├── ctx.fetchLogs  → log source
       ├── ctx.analyze    → ../server/src/core/gemini.js   (Gemini 2.5 Flash, offline fallback)

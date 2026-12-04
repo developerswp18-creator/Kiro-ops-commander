@@ -3,10 +3,14 @@
  * Writes are serialized and atomic (temp file + rename). A corrupt file is moved aside, never fatal.
  */
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const DEFAULT_FILE = resolve(dirname(fileURLToPath(import.meta.url)), '../data/incidents.json');
+// Vercel's deployment filesystem is read-only: only /tmp is writable, and it is ephemeral per instance.
+const DEFAULT_FILE = process.env.VERCEL
+  ? join(tmpdir(), 'kiro-ops', 'incidents.json')
+  : resolve(dirname(fileURLToPath(import.meta.url)), '../data/incidents.json');
 const MAX_RECORDS = 100;
 
 export class IncidentStore {

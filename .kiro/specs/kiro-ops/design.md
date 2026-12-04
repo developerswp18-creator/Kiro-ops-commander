@@ -3,7 +3,7 @@
 See the root README.md for the architecture diagram.
 
 - `server/src/core/*`: dependency-free guardrails, scenarios and Gemini client (shared).
-- `mcp-server/src/tools.js`: transport-agnostic tool definitions with zod schemas.
+- `server/src/mcpTools.js`: transport-agnostic tool definitions with zod schemas.
 - `mcp-server/src/index.js`: stdio MCP server built on `@modelcontextprotocol/sdk`.
 - `server/src/mcpBridge.js`: runs the same tool handlers in-process and records JSON-RPC envelopes for the inspector.
 - `server/src/agent.js`: 4-step pipeline state machine.
