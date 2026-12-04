@@ -16,7 +16,7 @@ export function githubRepo() {
   return /^[\w.-]+\/[\w.-]+$/.test(r) ? r : 'developerswp18-creator/Kiro-ops-commander';
 }
 
-export function buildPullRequest({ analysis, scenario, operator, region, mttrMs, startedAt, layers, sandbox, base = 'main' }) {
+export function buildPullRequest({ analysis, scenario, operator, region, mttrMs, startedAt, layers, sandbox, base = 'main', now }) {
   const repo = githubRepo();
   const service = scenario.service === 'custom-service' ? 'app' : scenario.service;
   const path = `services/${service}/${analysis.filePath}`.replace(/\/{2,}/g, '/');
@@ -32,7 +32,7 @@ export function buildPullRequest({ analysis, scenario, operator, region, mttrMs,
   const short = (scenario.custom ? String(analysis.rootCause || scenario.title).split(/\.\s/)[0] : String(scenario.title).split(':').pop().trim()).slice(0, 64);
   const title = `fix(${service}): ${short}`.slice(0, 100);
   const message = `${title}\n\nAuto-remediation by Kiro-Ops (${analysis.source}, ${analysis.severity}).\nIncident: ${scenario.title}\nRegion: ${region}`;
-  const ts = Math.floor(Date.now() / 1000);
+  const ts = Math.floor((now ?? Date.now()) / 1000); // `now` makes the SHA reproducible in stateless mode
   const commitSha = gitObject('commit', `tree ${treeSha}\nparent ${baseSha}\nauthor Kiro-Ops <kiro-ops@users.noreply.github.com> ${ts} +0000\ncommitter Kiro-Ops <kiro-ops@users.noreply.github.com> ${ts} +0000\n\n${message}\n`);
   const branch = `kiro-ops/hotfix/${slugify(service, 20)}-${slugify(short, 28)}-${commitSha.slice(0, 7)}`;
 

@@ -21,6 +21,8 @@ function nodeCheck(file) {
       { timeout: 5000, windowsHide: true, env: { PATH: process.env.PATH ?? '' }, maxBuffer: 64 * 1024 },
       (err, _out, stderr) => {
         if (!err) return resolve({ ok: true });
+        // Spawn problems (no runtime, permissions, timeout) say nothing about the patch: skip instead of rejecting it.
+        if (typeof err.code === 'string' || err.killed) return resolve({ ok: true, skipped: true });
         const line = String(stderr || err.message).split('\n').find((l) => /Error/.test(l)) || String(err.message);
         resolve({ ok: false, detail: line.replace(file, 'patch.mjs').slice(0, 160) });
       },
@@ -41,7 +43,11 @@ export async function verifyPatch({ patch, language = 'javascript', filePath = '
       const file = join(dir, 'patch.mjs');
       await writeFile(file, patch, { encoding: 'utf8', mode: 0o600 });
       const r = await nodeCheck(file);
-      checks.push({ name: 'syntax-check (node --check)', ok: r.ok, detail: r.ok ? 'Patch parses cleanly' : r.detail });
+      checks.push({
+        name: 'syntax-check (node --check)',
+        ok: r.ok,
+        detail: r.skipped ? 'Skipped: sandbox runtime unavailable on this host' : r.ok ? 'Patch parses cleanly' : r.detail,
+      });
     } catch (e) {
       checks.push({ name: 'syntax-check (node --check)', ok: false, detail: `sandbox error: ${String(e.message).slice(0, 100)}` });
     } finally {

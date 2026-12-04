@@ -3,7 +3,12 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { ChevronDown, Copy, Download, GitBranch, GitCommit, GitPullRequest, History, Loader2, RefreshCw, Trash2, X } from 'lucide-react';
 import { Badge } from './ui.jsx';
 import { api } from '../lib/api.js';
+import { historyTokens, tokenFor } from '../lib/runState.js';
 
+const withToken = (id) => {
+  const t = tokenFor(id);
+  return t ? `?token=${encodeURIComponent(t)}` : '';
+};
 const fmtDur = (ms) => (ms == null ? '-' : ms >= 60000 ? `${Math.floor(ms / 60000)}m ${Math.round((ms % 60000) / 1000)}s` : `${(ms / 1000).toFixed(1)}s`);
 const usd = (n) => `$${Math.round(n || 0).toLocaleString('en-US')}`;
 const ago = (t) => {
@@ -124,7 +129,7 @@ function Detail({ id, notify }) {
   const [err, setErr] = useState('');
   useEffect(() => {
     let live = true;
-    api(`/history/${id}`).then((r) => live && setInc(r.incident)).catch((e) => live && setErr(e.message));
+    api(`/history/${id}${withToken(id)}`).then((r) => live && setInc(r.incident)).catch((e) => live && setErr(e.message));
     return () => {
       live = false;
     };
@@ -132,7 +137,7 @@ function Detail({ id, notify }) {
 
   const downloadPm = async () => {
     try {
-      const res = await api(`/history/${id}/postmortem`);
+      const res = await api(`/history/${id}/postmortem${withToken(id)}`);
       const url = URL.createObjectURL(await res.blob());
       const a = document.createElement('a');
       a.href = url;
@@ -186,7 +191,7 @@ export default function HistoryDrawer({ open, onClose, refreshKey, notify }) {
   const [openId, setOpenId] = useState(null);
   const [err, setErr] = useState('');
 
-  const load = useCallback(() => api('/history').then((d) => { setData(d); setErr(''); }).catch((e) => setErr(e.message)), []);
+  const load = useCallback(() => api('/history/query', { method: 'POST', body: { tokens: historyTokens() } }).then((d) => { setData(d); setErr(''); }).catch((e) => setErr(e.message)), []);
   useEffect(() => {
     if (open) load();
   }, [open, refreshKey, load]);
@@ -219,7 +224,7 @@ export default function HistoryDrawer({ open, onClose, refreshKey, notify }) {
             <header className="flex items-center gap-3 border-b border-line px-5 py-3">
               <History size={16} className="text-ops-amber" />
               <h2 className="text-xs font-bold uppercase tracking-[0.2em]">Incident History &amp; MTTR Analytics</h2>
-              <span className="text-[10px] text-dim">persisted to server/data/incidents.json</span>
+              <span className="text-[10px] text-dim">persisted to incidents.json</span>
               <div className="ml-auto flex items-center gap-1">
                 <button type="button" onClick={load} aria-label="Refresh" className="p-1.5 text-mute hover:text-ink"><RefreshCw size={14} /></button>
                 <button type="button" onClick={clear} aria-label="Clear history" className="p-1.5 text-mute hover:text-ops-red"><Trash2 size={14} /></button>

@@ -19,11 +19,11 @@ import { McpBridge } from './mcpBridge.js';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 export const BASELINE_MANUAL_MTTR_MS = 42 * 60 * 1000;
-const COST_PER_MIN = { memory_leak: 6200, sql_deadlock: 11800, ddos: 14500, malicious_patch: 0, input_injection: 0, custom: 8000 };
+export const COST_PER_MIN = { memory_leak: 6200, sql_deadlock: 11800, ddos: 14500, malicious_patch: 0, input_injection: 0, custom: 8000 };
 const LEVEL_RANK = { info: 0, warn: 1, error: 2 };
 const round1 = (n) => Math.round(n * 10) / 10;
 
-const STEP_DEFS = [
+export const STEP_DEFS = [
   { key: 'ingest', label: 'Telemetry & MCP Log Ingestion', stage: 'Stage 1', tool: 'get_live_cloudwatch_logs' },
   { key: 'analyze', label: 'Gemini Root-Cause Forensics', stage: 'Stage 2', tool: 'analyze_stack_trace' },
   { key: 'guardrail', label: '3-Layer Guardrail Gate', stage: 'Stage 3', tool: 'L1 · L2 · L3' },

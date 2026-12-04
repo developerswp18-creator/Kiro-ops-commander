@@ -54,6 +54,24 @@ The hero is a 300vh sticky `<Canvas>` (three.js, `@react-three/fiber`, `@react-t
 - **Fail-safes:** the 3D chunk is lazy-loaded. The lightweight SVG hero is used automatically when WebGL is missing, on low-power devices (2 cores or fewer, 2 GB RAM or less, Save-Data, reduced motion), after a lost context, a shader compile error, a render error, a failed chunk download, or sustained low FPS. Rendering pauses when the hero is off-screen, and geometries, materials and the renderer are disposed on unmount.
 - **Overrides:** `?hero=3d` forces the 3D hero, `?hero=2d` forces the fallback. A runtime failure is remembered for the browser session.
 
+## Deploying to Vercel (multi-service)
+
+`vercel.json` defines two services in one project: `client` (Vite, served at `/`) and `server` (Express, served at `/api/*`). The API keeps its `/api` prefix, so no route or client URL changed. Local multi-service testing: `vercel dev`.
+
+Set these in the Vercel project settings: `GEMINI_API_KEY` (optional), `JWT_SECRET`, and optionally `GITHUB_REPO`, `JUDGE_MIN_SCORE`, `KIRO_CREDITS_USED`. The `mcp-server` package is a local stdio tool and is not deployed.
+
+### Stateless deterministic mode (default on Vercel)
+
+Serverless instances share no memory and can start cold at any time, so on Vercel (or with `STATELESS=1`) the API runs without in-memory state:
+
+- Starting an incident returns an **HMAC-signed run token** (id, type, start time, region, operator, and for custom errors only the Layer 1-redacted text). The browser stores it and sends it back on every request (`X-Kiro-Run`, plus `X-Kiro-Region` and an `X-Kiro-Ledger` of cumulative counters).
+- Telemetry, the 60 s chart history, logs, MCP JSON-RPC traffic, the 4 pipeline stages, all three guardrail layers, sandbox checks and the PR preview are a **pure function of (token, time)**. Any instance, warm or cold, rebuilds the identical view. Tested: zero differences between two independent instances at the same timestamp. A forged or tampered token is rejected.
+- No background work: nothing runs after a response is sent, there is no `setInterval`, and `server/src/vercel.js` exports the Express app without `listen`.
+- History: finished runs are written to `/tmp/kiro-ops/incidents.json` as a per-instance cache. The browser also remembers the tokens of its last 12 finished runs, and any instance rebuilds those into the History drawer, MTTR analytics, PR previews and post-mortems. So history survives cold starts and instance hops for that browser without a database.
+- Deliberate trade-offs: inside runs, the vetted playbook and the deterministic judge are used instead of Gemini, because Gemini's output is not reproducible across instances. The MCP tool tester still calls Gemini per request. Stage times are modelled from input size rather than measured, and the UI labels them that way. History is per browser, not shared between users.
+
+Local `npm run dev` keeps the original stateful mode (live simulator, Gemini in the pipeline, measured timings). Set `STATELESS=1` to try the serverless behaviour locally, or `STATELESS=0` to force stateful on a long-lived host.
+
 ## Architecture
 
 ```
@@ -67,10 +85,10 @@ The hero is a 300vh sticky `<Canvas>` (three.js, `@react-three/fiber`, `@react-t
    ├─ mcpBridge.js  runs MCP tool handlers in-process, records JSON-RPC envelopes
    └─ core/         inputGuard.js (L1) · guardrails.js (L2) · judge.js (L3) · sandbox.js · pullRequest.js · diff.js · gemini.js
                        ▲
- MCP Server (stdio) ───┘  mcp-server/src/tools.js is the single source of truth for the 3 tools
+ MCP Server (stdio) ───┘  server/src/mcpTools.js is the single source of truth for the 3 tools
 ```
 
-The backend and the standalone MCP server execute the **same** tool handlers (`mcp-server/src/tools.js`), so what the dashboard's MCP Inspector shows is exactly what an external MCP client (Kiro IDE, Claude Desktop) would get. See [`mcp-server/README.md`](mcp-server/README.md).
+The backend and the standalone MCP server execute the **same** tool handlers (`server/src/mcpTools.js`), so what the dashboard's MCP Inspector shows is exactly what an external MCP client (Kiro IDE, Claude Desktop) would get. See [`mcp-server/README.md`](mcp-server/README.md).
 
 ### Fail-safes
 

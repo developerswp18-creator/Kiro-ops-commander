@@ -1,3 +1,5 @@
+import { observeResponse, runHeaders } from './runState.js';
+
 const KEY = 'kiro_ops_session';
 
 export function loadSession() {
@@ -27,7 +29,7 @@ export class ApiError extends Error {
 async function raw(path, { method = 'GET', body, token } = {}) {
   const res = await fetch(`/api${path}`, {
     method,
-    headers: { ...(body ? { 'Content-Type': 'application/json' } : {}), ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+    headers: { ...runHeaders(), ...(body ? { 'Content-Type': 'application/json' } : {}), ...(token ? { Authorization: `Bearer ${token}` } : {}) },
     body: body ? JSON.stringify(body) : undefined,
   });
   return res;
@@ -48,7 +50,10 @@ export async function api(path, opts = {}) {
     throw new ApiError(msg, res.status);
   }
   const type = res.headers.get('content-type') || '';
-  return type.includes('json') ? res.json() : res;
+  if (!type.includes('json')) return res;
+  const data = await res.json();
+  observeResponse(path.split('?')[0], opts.method || 'GET', data);
+  return data;
 }
 
 /** Unauthenticated auth endpoints. */

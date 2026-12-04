@@ -2,7 +2,7 @@
  * In-process MCP bridge. Executes the exact same tool handlers the standalone MCP server exposes
  * and records JSON-RPC 2.0 request/response envelopes so the dashboard can inspect them live.
  */
-import { runTool, listToolMeta } from '../../mcp-server/src/tools.js';
+import { runTool, listToolMeta } from './mcpTools.js';
 
 export class McpBridge {
   /** @param {{events: import('./ring.js').Ring, ctx: object}} deps */
@@ -42,7 +42,7 @@ export class McpBridge {
 }
 
 /** Keep inspector payloads readable: truncate large string fields. */
-function summarize(data) {
+export function summarize(data) {
   const seen = JSON.stringify(
     data,
     (_k, v) => (typeof v === 'string' && v.length > 360 ? `${v.slice(0, 360)}… [+${v.length - 360} chars]` : v),

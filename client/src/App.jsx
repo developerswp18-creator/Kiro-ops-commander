@@ -84,7 +84,7 @@ export default function App() {
               <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] uppercase tracking-[0.2em] text-dim">
                 <span>Live Mission Control · {snap.region}</span>
                 <span>
-                  host {snap.host.hostname} · {snap.host.platform} · load {snap.host.loadavg[0]} · AI {snap.ai.geminiConfigured ? `${snap.ai.model} online` : 'offline fail-safe'}
+                  host {snap.host.hostname} · {snap.host.platform} · load {snap.host.loadavg[0]} · AI {snap.mode === 'stateless' ? 'deterministic playbook (stateless serverless)' : snap.ai.geminiConfigured ? `${snap.ai.model} online` : 'offline fail-safe'}
                 </span>
               </div>
               <MetricsGrid snap={snap} />

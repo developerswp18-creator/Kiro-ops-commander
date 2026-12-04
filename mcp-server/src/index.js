@@ -9,7 +9,7 @@ loadRootEnv();
 
 const { McpServer } = await import('@modelcontextprotocol/sdk/server/mcp.js');
 const { StdioServerTransport } = await import('@modelcontextprotocol/sdk/server/stdio.js');
-const { TOOLS, runTool, toMcpResult } = await import('./tools.js');
+const { TOOLS, runTool, toMcpResult } = await import('../../server/src/mcpTools.js');
 const { createStandaloneContext } = await import('./standaloneContext.js');
 
 const ctx = createStandaloneContext();

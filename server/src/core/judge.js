@@ -75,14 +75,14 @@ const clampInt = (v, lo = 0, hi = 100) => Math.min(hi, Math.max(lo, Math.round(N
 /**
  * @param {{patch:string, rootCause?:string, filePath?:string, original?:string, timeoutMs?:number}} input
  */
-export async function judgePatch({ patch, rootCause = '', filePath = '', original = '', timeoutMs = 7000 }) {
+export async function judgePatch({ patch, rootCause = '', filePath = '', original = '', timeoutMs = 7000, offline = false }) {
   const started = performance.now();
   const threshold = judgeThreshold();
   const heur = heuristicJudge(patch, { original });
 
   let llm = null;
   let llmNote = '';
-  if (geminiConfigured()) {
+  if (geminiConfigured() && !offline) {
     try {
       const out = await geminiJson({
         system: JUDGE_SYSTEM,
@@ -97,7 +97,7 @@ export async function judgePatch({ patch, rootCause = '', filePath = '', origina
       llmNote = `Gemini judge unavailable (${String(err.message).slice(0, 80)}). Heuristic critic decided.`;
     }
   } else {
-    llmNote = 'No GEMINI_API_KEY. Deterministic heuristic critic decided.';
+    llmNote = offline ? 'Stateless serverless mode: deterministic heuristic critic decided.' : 'No GEMINI_API_KEY. Deterministic heuristic critic decided.';
   }
 
   const score = llm ? Math.min(llm.score, heur.score) : heur.score;
